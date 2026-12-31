@@ -84,7 +84,7 @@
       const kind=badge.startsWith('UPA')?'upa':badge.startsWith('CAPS')?'caps':badge.includes('Urgência psiquiátrica')?'psiquiatria':badge.includes('Ambulatório')?'ambulatorio':'';
       if(!kind) continue;
       const hours=Array.from(card.querySelectorAll('p')).find(el=>el.textContent.startsWith('Horário:'))?.textContent?.replace(/^Horário:\s*/i,'')||'';
-      result.push({name,address:extractAddress(card),kind,cnes:KNOWN_CODES[name]?safeId(KNOWN_CODES[name]):'',source:extractSource(card),hours});
+      result.push({name,address:extractAddress(card),kind,cnes:card.dataset.serviceCnes || (KNOWN_CODES[name]?safeId(KNOWN_CODES[name]):''),source:extractSource(card),hours});
     }
     for (const card of readHtml('ubs-goiania','#ubsResults article.service-card')){
       const name=card.querySelector('h3')?.textContent?.trim()||'';
@@ -123,6 +123,11 @@
         else coordCache.set(id,null);
       }
       return;
+    }
+    // Coordenadas municipais versionadas: não dependem do CKAN para UPAs.
+    for(const id of unique){
+      const p=window.RAPSGoianiaUpaGeo?.coordinates?.[id];
+      if(p && validCoord(p.lat,p.lng))coordCache.set(id,{lat:p.lat,lon:p.lng});
     }
     const missing=unique.filter(id=>!coordCache.has(id));
     if(!missing.length)return;
@@ -217,7 +222,7 @@
       'Comparação PARCIAL: '+unranked+' registro(s) sem rota calculada. Não é possível afirmar qual é o mais próximo entre todos.';
     status(coverage+' '+disclaimer,fullyCompared?'ok':'error');
     let out='<section class="panel soft"><h2>Resultado experimental</h2><p><strong>'+esc(coverage)+'</strong> '+esc(disclaimer)+'</p>'+
-      '<p class="small">Dados do CNES/GO + rede viária OpenStreetMap/Valhalla. Tempos estimados, sem congestionamento em tempo real, espera, lotação, triagem ou transporte público. Confirme antes de sair.</p></section>';
+      '<p class="small">Coordenadas municipais para UPAs (SEI 6740238) e CNES/GO para outros serviços + rede viária OpenStreetMap/Valhalla. Tempos estimados, sem congestionamento em tempo real, espera, lotação, triagem ou transporte público. Confirme antes de sair.</p></section>';
     for(const [kind,title] of groups){
       const items=list.filter(x=>x.kind===kind);
       if(!items.length)continue;
@@ -231,7 +236,7 @@
         const marker=s.metrics ? '<strong class="road-metric">'+esc(s.metrics.distance.toFixed(1))+' km pelas vias · ≈ '+esc(Math.max(1,Math.round(s.metrics.time/60)))+' min</strong>' :
           '<strong class="road-unranked">Trajeto não calculado</strong>';
         out+='<article class="panel road-card"><div class="road-card-main"><h3>'+esc(s.name)+'</h3>'+
-          (index===0&&s.metrics?'<span class="badge road-best">Menor '+(criterion==='distance'?'percurso':'tempo')+' entre trajetos disponíveis neste tipo</span>':'')+
+          (index===0&&s.metrics&&items.every(item=>item.metrics)?'<span class="badge road-best">Menor '+(criterion==='distance'?'percurso':'tempo')+' entre trajetos disponíveis neste tipo</span>':'')+
           '<p class="small">'+esc(s.address)+'</p>'+marker+
           (s.hours?'<p class="small">Horário informado: '+esc(s.hours)+'</p>':'')+
           '<div class="hero-actions">'+
