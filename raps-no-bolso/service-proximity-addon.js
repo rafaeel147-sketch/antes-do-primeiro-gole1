@@ -155,7 +155,7 @@
     const select = document.getElementById('serviceType');
     if(select) select.dispatchEvent(new Event('change',{bubbles:true}));
     if(!navigator.geolocation){
-      locationError = 'GPS indisponível. Nenhuma UPA foi classificada por distância; use as rotas por endereço.';
+      locationError = 'Este navegador não oferece geolocalização. Nenhuma UPA foi classificada por distância; use as rotas por endereço.';
       setStatus(locationError,'error');
       return;
     }
