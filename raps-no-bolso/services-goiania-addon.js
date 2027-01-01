@@ -6,6 +6,17 @@
   const UPA_SOURCE = 'https://www.goiania.go.gov.br/sing_servicos/unidade-de-pronto-atendimento-upas-24-horas/';
   const URGENCY_SOURCE = 'https://www.goiania.go.gov.br/urgenciaemergencia/';
 
+  // Coordenadas de imóveis SMS, SEI 6740238 (03/06/2025), p. 20, itens 123–127.
+  // Conferência do diretório e da escala municipal: 31/12/2026.
+  const UPA_GEO_SOURCE = 'https://www10.goiania.go.gov.br/DadosINTER/PUBLIC/DISPENSA-SAUDE/2025/arq_6985182.pdf#page=20';
+  const UPA_COORDINATES = Object.freeze({
+    '7304188': Object.freeze({lat:-16.78112519785505,lng:-49.369077290853724}),
+    '7821379': Object.freeze({lat:-16.60697714435617,lng:-49.33601514840793}),
+    '2339552': Object.freeze({lat:-16.728780883097915,lng:-49.22137869677325}),
+    '2339528': Object.freeze({lat:-16.69973687195892,lng:-49.283344512337734}),
+    '2339315': Object.freeze({lat:-16.677385062545234,lng:-49.22173034905231})
+  });
+  window.RAPSGoianiaUpaGeo = Object.freeze({source:UPA_GEO_SOURCE,coordinates:UPA_COORDINATES});
   const services = [
     {name:'CAPSi Água Viva', type:'caps-infanto', label:'CAPSi', audience:'Crianças e adolescentes; saúde mental, violência e álcool/outras drogas.', hours:'Seg a sex, 07h–19h', address:'Rua C 88, QD. 164, LT. 14, Setor Sudoeste, Goiânia - GO', phone:'6232025680', displayPhone:'(62) 3202-5680', source:CAPS_SOURCE},
     {name:'CAPS Beija Flor', type:'caps-transtorno', label:'CAPS adulto', audience:'Adultos com transtornos mentais severos e persistentes.', hours:'Seg a sex, 07h–19h', address:'Alameda Presidente Baldomir, Chácara 7, Jardim Presidente, Goiânia - GO', phone:'6230304099', displayPhone:'(62) 3030-4099', source:CAPS_SOURCE},
@@ -21,10 +32,11 @@
     {name:'CAPS II Transtorno Liberdade', type:'caps-transtorno', label:'CAPS adulto', audience:'Adultos com transtornos mentais severos e persistentes; demanda espontânea.', hours:'Seg a sex, 07h–19h', address:'Rua VMR esquina com Rua São Domingos, QD. 33 e 34, LT. 01, nº 01, Vila Mutirão I, Goiânia - GO, CEP 74480-120', phone:'6230304106', displayPhone:'(62) 3030-4106', source:CAPS_SOURCE},
     {name:'Ambulatório Municipal de Psiquiatria', type:'ambulatorio', label:'Ambulatório', audience:'Adultos com transtornos mentais leves; acesso via regulação da SMS.', hours:'Seg a sex, 07h–19h', address:'Rua C2 esquina com Rua C1, QD. 168, LT. 542, nº 162, Jardim América, Goiânia - GO, CEP 74265-020', phone:'6230304119', displayPhone:'(62) 3030-4119', source:CAPS_SOURCE},
     {name:'Pronto Socorro Psiquiátrico Professor Wassily Chuc', type:'urgencia', label:'Urgência psiquiátrica 24h', audience:'Situações de crise em saúde mental.', hours:'Todos os dias, 24h', address:'Avenida C 107, nº 3642, Jardim América, Goiânia - GO, CEP 74205-095', phone:'6230304124', displayPhone:'(62) 3030-4124', source:CAPS_SOURCE, open24:true},
-    {name:'UPA Itaipu — Dr. João Batista de Sousa Júnior', type:'upa', label:'UPA 24h', audience:'Urgências e emergências clínicas; acolhimento com classificação de risco.', hours:'Todos os dias, 24h', address:'Avenida Rio Vermelho esquina com R-I-19, QD. 14, Residencial Itaipu, Goiânia - GO', phone:'6232583745', displayPhone:'(62) 3258-3745', source:UPA_SOURCE, open24:true},
-    {name:'UPA Noroeste — Maria Pires Perillo', type:'upa', label:'UPA 24h', audience:'Urgências e emergências clínicas; acolhimento com classificação de risco.', hours:'Todos os dias, 24h', address:'Rua JC-22 com JC-27 e 27-A, s/nº, Jardim Curitiba I, Goiânia - GO', phone:'6235243460', displayPhone:'(62) 3524-3460', source:UPA_SOURCE, open24:true},
-    {name:'UPA Chácara do Governador — Dr. Paulo de Siqueira Garcia', type:'upa', label:'UPA 24h', audience:'Urgências e emergências clínicas; acolhimento com classificação de risco.', hours:'Todos os dias, 24h', address:'Rua DF-2 com Rua DF-18, Lote 14, Chácara do Governador, Goiânia - GO, CEP 74485-150', phone:'', displayPhone:'Consulte a fonte oficial para contato atualizado', source:URGENCY_SOURCE, open24:true},
-    {name:'UPA Jardim América — Dr. Domingos Viggiano', type:'upa', label:'UPA 24h', audience:'Urgências e emergências clínicas; acolhimento com classificação de risco.', hours:'Todos os dias, 24h', address:'Praça C-201, Jardim América, Goiânia - GO', phone:'', displayPhone:'Telefone não consolidado nas fontes oficiais consultadas', source:URGENCY_SOURCE, open24:true}
+    {name:'UPA Itaipu — Dr. João Batista de Sousa Júnior', cnes:'7304188', type:'upa', label:'UPA 24h', audience:'Urgências e emergências clínicas; acolhimento com classificação de risco.', hours:'Todos os dias, 24h', address:'Avenida Rio Vermelho esquina com R-I-19, QD. 14, Residencial Itaipu, Goiânia - GO', phone:'6232583745', displayPhone:'(62) 3258-3745', source:UPA_SOURCE, open24:true},
+    {name:'UPA Noroeste — Maria Pires Perillo', cnes:'7821379', type:'upa', label:'UPA 24h', audience:'Urgências e emergências clínicas; acolhimento com classificação de risco.', hours:'Todos os dias, 24h', address:'Rua JC-22 com JC-27 e 27-A, s/nº, Jardim Curitiba I, Goiânia - GO', phone:'6235243460', displayPhone:'(62) 3524-3460', source:UPA_SOURCE, open24:true},
+    {name:'UPA Chácara do Governador — Dr. Paulo de Siqueira Garcia', cnes:'2339552', type:'upa', label:'UPA 24h', audience:'Urgências e emergências clínicas; acolhimento com classificação de risco.', hours:'Todos os dias, 24h', address:'Rua DF-2 com Rua DF-18, Lote 14, Chácara do Governador, Goiânia - GO, CEP 74485-150', phone:'', displayPhone:'Consulte a fonte oficial para contato atualizado', source:URGENCY_SOURCE, open24:true},
+    {name:'UPA Jardim América — Dr. Domingos Viggiano', cnes:'2339528', type:'upa', label:'UPA 24h', audience:'Urgências e emergências clínicas; acolhimento com classificação de risco.', hours:'Todos os dias, 24h', address:'Praça C-201, Jardim América, Goiânia - GO', phone:'', displayPhone:'Telefone não consolidado nas fontes oficiais consultadas', source:URGENCY_SOURCE, open24:true},
+    {name:'UPA Jardim Novo Mundo', cnes:'2339315', type:'upa', label:'UPA 24h', audience:'Urgências e emergências clínicas; acolhimento com classificação de risco.', hours:'Todos os dias, 24h', address:'Avenida New York, Qd. 137, s/n, Jardim Novo Mundo, Goiânia - GO', phone:'6230303541', displayPhone:'(62) 3030-3541 / 3445 / 4104', source:'https://www.goiania.go.gov.br/secretaria/secretaria-municipal-de-saude/unidade-de-pronto-atendimento/cais-jardim-novo-mundo/', open24:true}
   ];
 
   let deviceLocation = null;
@@ -55,7 +67,7 @@
 
   function serviceCard(service){
     const phoneAction = service.phone ? `<a class="btn secondary" href="tel:${service.phone}">Ligar</a>` : '';
-    return `<article class="panel service-card">
+    return `<article class="panel service-card" data-service-kind-card="${escapeHtml(service.type)}" data-service-cnes="${escapeHtml(service.cnes || '')}">
       <div class="service-card-top"><div><span class="badge">${escapeHtml(service.label)}</span><h3>${escapeHtml(service.name)}</h3></div>${service.open24 ? '<span class="service-24">24h</span>' : ''}</div>
       <p>${escapeHtml(service.audience)}</p>
       <p><strong>Horário:</strong> ${escapeHtml(service.hours)}</p>
@@ -135,7 +147,7 @@
           <option value="upa">UPA 24h</option>
         </select></label>
         <label class="service-check"><input id="service24h" type="checkbox"> <span>Somente 24h</span></label>
-        <div class="small"><strong id="serviceCount">${services.length} serviços exibidos</strong><br>Dados verificados em ${VERIFIED_AT}.</div>
+        <div class="small"><strong id="serviceCount">${services.length} serviços exibidos</strong><br>Dados gerais verificados em ${VERIFIED_AT}; UPAs conferidas em 31/12/2026.</div>
       </section>
 
       <section class="panel warning">

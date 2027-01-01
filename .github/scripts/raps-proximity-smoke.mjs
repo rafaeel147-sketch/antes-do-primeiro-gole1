@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 
+await import('./raps-upa-gps-regression.mjs');
+
 const BASE = 'http://127.0.0.1:4173/raps-no-bolso/';
 const browser = await chromium.launch({ headless: true });
 const context = await browser.newContext({
@@ -87,13 +89,14 @@ const serviceRoute = await page.locator('#serviceResults .service-card').first()
 assert.ok(serviceRoute.destination.includes(serviceRoute.name), 'rota de CAPS/UPA deve usar nome + endereço para reduzir ambiguidade');
 
 await page.selectOption('#serviceType', 'upa');
-await page.waitForFunction(() => document.querySelectorAll('#serviceResults .service-card').length === 4);
+await page.waitForFunction(() => document.querySelectorAll('#serviceResults .service-card').length === 5);
 await page.evaluate(() => {
   window.__rapsServiceProximityTestCoordinates = {
     '7304188': { lat: -16.7900, lng: -49.3800, municipio: 'GOIANIA' },
     '7821379': { lat: -16.6871, lng: -49.2650, municipio: 'GOIANIA' },
     '2339552': { lat: -16.7200, lng: -49.2100, municipio: 'GOIANIA' },
-    '2339528': { lat: -16.7100, lng: -49.2850, municipio: 'GOIANIA' }
+    '2339528': { lat: -16.7100, lng: -49.2850, municipio: 'GOIANIA' },
+    '2339315': { lat: -16.6774, lng: -49.2217, municipio: 'GOIANIA' }
   };
 });
 

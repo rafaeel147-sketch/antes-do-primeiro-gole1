@@ -1,40 +1,20 @@
 // Proximidade determinística para UPAs do diretório de Serviços em Goiânia.
-// Usa apenas CNES confirmados das UPAs já publicadas no app. O GPS do aparelho fica em memória.
+// Usa coordenadas oficiais incluídas no app, inclusive offline. O GPS fica em memória.
 (function serviceProximityAddon(){
-  const GEO_RESOURCE_ID = '7559175a-98ac-4719-bf30-5e6455ba57c5';
-  const GEO_API = 'https://dadosabertos.go.gov.br/pt_BR/api/3/action/datastore_search_sql';
-  const GEO_SOURCE = 'https://dadosabertos.go.gov.br/dataset/cnes-cadastro-nacional-de-estabelecimentos-de-saude/resource/7559175a-98ac-4719-bf30-5e6455ba57c5';
-
-  const UPA_CNES = [
-    {match:'UPA ITAIPU', cnes:'7304188'},
-    {match:'UPA NOROESTE', cnes:'7821379'},
-    {match:'UPA CHACARA DO GOVERNADOR', cnes:'2339552'},
-    {match:'UPA JARDIM AMERICA', cnes:'2339528'}
-  ];
+  const GEO_SOURCE = window.RAPSGoianiaUpaGeo?.source;
+  const publicCoordinates = window.RAPSGoianiaUpaGeo?.coordinates || {};
+  const expectedCount = 5;
 
   let deviceLocation = null;
   let proximityActive = false;
-  let coordinateLoadInFlight = null;
-  const coordinatesByCnes = new Map();
+  let positionRequest = 0;
+  let locationError = "";
   let observerTimer = null;
-
-  function normalize(value=''){
-    return String(value)
-      .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
-      .replace(/[—–-]/g,' ')
-      .replace(/[^A-Za-z0-9]+/g,' ')
-      .trim().toUpperCase();
-  }
-
-  function parseNumber(value){
-    const number = Number(String(value ?? '').trim().replace(',', '.'));
-    return Number.isFinite(number) ? number : null;
-  }
 
   function isPlausibleGoianiaCoordinate(lat,lng){
     return Number.isFinite(lat) && Number.isFinite(lng)
-      && lat >= -17.35 && lat <= -16.15
-      && lng >= -49.85 && lng <= -48.75;
+      && lat >= -16.87 && lat <= -16.51
+      && lng >= -49.61 && lng <= -49.10;
   }
 
   function haversineKm(a,b){
@@ -48,13 +28,15 @@
     return 2 * earthKm * Math.asin(Math.min(1, Math.sqrt(h)));
   }
 
-  function cardName(card){
-    return card?.querySelector('h3')?.textContent?.trim() || '';
+  function cardCnes(card){
+    return card?.dataset.serviceCnes || null;
   }
 
-  function cardCnes(card){
-    const name = normalize(cardName(card));
-    return UPA_CNES.find(item => name.includes(item.match))?.cnes || null;
+  function coordinateFor(cnes){
+    const points = window.__rapsServiceProximityTestCoordinates || publicCoordinates;
+    const item = points[cnes];
+    if(!item || !isPlausibleGoianiaCoordinate(item.lat,item.lng)) return null;
+    return item;
   }
 
   function routeLink(card){
@@ -66,93 +48,7 @@
   }
 
   function currentUpaCards(){
-    return currentCards().filter(card => Boolean(cardCnes(card)));
-  }
-
-  function testCoordinates(ids){
-    const injected = window.__rapsServiceProximityTestCoordinates;
-    if(!injected || typeof injected !== 'object') return null;
-    const records = [];
-    ids.forEach(cnes => {
-      const item = injected[cnes];
-      if(item) records.push({cnes, latitude:item.lat, longitude:item.lng, municipio:item.municipio || 'GOIANIA'});
-    });
-    return records;
-  }
-
-  function buildGeoUrl(ids){
-    const safeIds = ids.filter(id => /^\d{7}$/.test(id));
-    const quoted = safeIds.map(id => `'${id}'`).join(',');
-    const sql = `SELECT cnes, latitude, longitude, municipio FROM "${GEO_RESOURCE_ID}" WHERE cnes IN (${quoted})`;
-    return `${GEO_API}?sql=${encodeURIComponent(sql)}`;
-  }
-
-  async function fetchJson(url){
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    try {
-      const response = await fetch(url, {
-        method:'GET', mode:'cors', credentials:'omit', cache:'no-store',
-        referrerPolicy:'no-referrer', signal:controller.signal
-      });
-      if(!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response.json();
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  function fetchJsonp(url){
-    return new Promise((resolve,reject) => {
-      const callbackName = `__rapsUpaGeo_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-      const script = document.createElement('script');
-      const cleanup = () => {
-        clearTimeout(timeout);
-        script.remove();
-        try { delete window[callbackName]; } catch(_) { window[callbackName] = undefined; }
-      };
-      const timeout = setTimeout(() => {
-        cleanup();
-        reject(new Error('Tempo esgotado ao consultar coordenadas das UPAs'));
-      },9000);
-      window[callbackName] = payload => { cleanup(); resolve(payload); };
-      script.onerror = () => { cleanup(); reject(new Error('Falha ao consultar coordenadas das UPAs')); };
-      script.referrerPolicy = 'no-referrer';
-      script.src = `${url}&callback=${encodeURIComponent(callbackName)}`;
-      document.head.appendChild(script);
-    });
-  }
-
-  function parseGeoRecord(record){
-    const cnes = String(record?.cnes || '').trim();
-    const lat = parseNumber(record?.latitude);
-    const lng = parseNumber(record?.longitude);
-    const municipio = normalize(record?.municipio || '');
-    if(!/^\d{7}$/.test(cnes)) return null;
-    if(municipio && !municipio.includes('GOIANIA')) return null;
-    if(!isPlausibleGoianiaCoordinate(lat,lng)) return null;
-    return {cnes,lat,lng};
-  }
-
-  async function requestCoordinates(ids){
-    const missing = ids.filter(id => !coordinatesByCnes.has(id));
-    if(!missing.length) return;
-
-    const injected = testCoordinates(missing);
-    let payload;
-    if(injected){
-      payload = {success:true,result:{records:injected}};
-    } else {
-      const url = buildGeoUrl(missing);
-      try { payload = await fetchJson(url); }
-      catch(_) { payload = await fetchJsonp(url); }
-    }
-
-    const records = payload?.result?.records || [];
-    records.map(parseGeoRecord).filter(Boolean).forEach(record => coordinatesByCnes.set(record.cnes,record));
-    missing.forEach(cnes => {
-      if(!coordinatesByCnes.has(cnes)) coordinatesByCnes.set(cnes,null);
-    });
+    return currentCards().filter(card => card.dataset.serviceKindCard === "upa");
   }
 
   function exactRouteUrl(geo){
@@ -173,7 +69,8 @@
       const heading = card.querySelector('.service-card-top > div') || card.querySelector('h3')?.parentElement;
       heading?.appendChild(badge);
     }
-    if(badge) badge.textContent = `≈ ${distance < 10 ? distance.toFixed(1) : Math.round(distance)} km em linha reta`;
+    const text = `≈ ${distance < 10 ? distance.toFixed(1) : Math.round(distance)} km em linha reta`;
+    if(badge && badge.textContent !== text) badge.textContent = text;
   }
 
   function decorateAndMaybeSort(){
@@ -185,7 +82,7 @@
     const upaCards = currentUpaCards();
     const ranked = upaCards.map((card,index) => {
       const cnes = cardCnes(card);
-      const geo = cnes ? coordinatesByCnes.get(cnes) : null;
+      const geo = coordinateFor(cnes);
       const distance = geo ? haversineKm(deviceLocation,geo) : null;
       if(geo && Number.isFinite(distance)){
         addDistanceBadge(card,distance);
@@ -193,26 +90,26 @@
         if(link){
           link.href = exactRouteUrl(geo);
           link.dataset.serviceProximityExact = '1';
-          link.title = 'Destino por coordenada geográfica pública do CNES/Dados Abertos de Goiás';
+          link.title = 'Destino por coordenada publicada pela Prefeitura de Goiânia';
         }
       }
       return {card,index,distance};
     });
 
     const allVisibleAreUpas = cards.length > 0 && cards.length === upaCards.length;
-    if(allVisibleAreUpas){
-      ranked.slice().sort((a,b) => {
-        const ad = Number.isFinite(a.distance) ? a.distance : Infinity;
-        const bd = Number.isFinite(b.distance) ? b.distance : Infinity;
-        return ad === bd ? a.index - b.index : ad - bd;
-      }).forEach(item => container.appendChild(item.card));
+    const withCoordinates = ranked.filter(item => Number.isFinite(item.distance)).length;
+    const complete = allVisibleAreUpas && ranked.length === expectedCount && withCoordinates === expectedCount
+      && new Set(upaCards.map(cardCnes)).size === expectedCount;
+    let ambiguous = false;
+    if(complete){
+      const sorted = ranked.slice().sort((a,b) => a.distance-b.distance || a.index-b.index);
+      // A incerteza da posição pode inverter a ordem entre as duas primeiras.
+      ambiguous = sorted.length > 1 && sorted[1].distance-sorted[0].distance <= 2*deviceLocation.accuracy/1000;
+      if(!ambiguous && sorted.some((item,index) => item.card !== cards[index])){
+        sorted.forEach(item => container.appendChild(item.card));
+      }
     }
-
-    return {
-      withCoordinates:ranked.filter(item => Number.isFinite(item.distance)).length,
-      totalUpas:ranked.length,
-      allVisibleAreUpas
-    };
+    return {withCoordinates,totalUpas:ranked.length,allVisibleAreUpas,complete,ambiguous};
   }
 
   function ensureTransparencyNote(){
@@ -221,76 +118,75 @@
     const note = document.createElement('p');
     note.id = 'serviceProximityTransparency';
     note.className = 'small';
-    note.innerHTML = `Para as UPAs com CNES confirmado, o app consulta <a href="${GEO_SOURCE}" target="_blank" rel="noopener noreferrer">coordenadas públicas do CNES/Dados Abertos de Goiás ↗</a>. Sua coordenada não é enviada nessa consulta.`;
+    note.innerHTML = `O app usa <a href="${GEO_SOURCE}" target="_blank" rel="noopener noreferrer">coordenadas públicas da Prefeitura (SEI 6740238, p. 20) ↗</a>, incluídas na versão offline. Seu GPS não é enviado para calcular a distância em linha reta.`;
     status.insertAdjacentElement('afterend',note);
   }
 
-  function updateStatus(result){
+  function setStatus(text,state){
     const status = document.getElementById('locationStatus');
     if(!status) return;
-    if(result.withCoordinates && result.allVisibleAreUpas){
-      status.dataset.state = 'ok';
-      status.textContent = `${result.withCoordinates} UPA(s) com coordenadas públicas válidas, ordenadas pela distância em linha reta a partir da sua localização. Sua localização fica apenas em memória no navegador.`;
-    } else if(result.withCoordinates){
-      status.dataset.state = 'ok';
-      status.textContent = `${result.withCoordinates} UPA(s) receberam distância e rota por coordenada exata. Para comparar somente UPAs por proximidade, selecione “UPA 24h” no filtro. Sua localização fica apenas em memória no navegador.`;
+    if(status.dataset.state !== state) status.dataset.state = state;
+    if(status.textContent !== text) status.textContent = text;
+  }
+
+  function updateStatus(result){
+    const privacy = ' Sua localização fica apenas em memória no navegador.';
+    if(result.complete && !result.ambiguous){
+      setStatus('5 de 5 UPAs ordenadas pela distância estimada em linha reta. Percurso pelas ruas pode ser diferente.'+privacy,'ok');
+    } else if(result.complete){
+      setStatus('A precisão do GPS não permite distinguir as duas UPAs mais próximas com segurança. Nenhuma primeira colocada confirmada. Consulte as rotas.'+privacy,'error');
+    } else if(result.allVisibleAreUpas){
+      setStatus('Comparação PARCIAL: '+result.withCoordinates+' de '+expectedCount+' UPAs com coordenadas nesta tela. Nenhuma UPA pode ser confirmada como a mais próxima de todas. Retire filtros adicionais.'+privacy,'error');
     } else {
-      status.dataset.state = 'error';
-      status.textContent = 'Localização obtida, mas não consegui obter coordenadas públicas válidas das UPAs agora. As rotas por nome + endereço continuam disponíveis. Sua localização fica apenas em memória no navegador.';
+      setStatus('Selecione UPA 24h e retire filtros adicionais para comparar as cinco UPAs em linha reta.'+privacy,'ok');
     }
   }
 
-  async function refresh(){
+  function refresh(){
     if(!proximityActive || !deviceLocation) return;
-    const ids = [...new Set(currentUpaCards().map(cardCnes).filter(Boolean))];
-    try {
-      if(ids.length){
-        if(!coordinateLoadInFlight){
-          coordinateLoadInFlight = requestCoordinates(ids).finally(() => { coordinateLoadInFlight = null; });
-        }
-        await coordinateLoadInFlight;
-      }
-      updateStatus(decorateAndMaybeSort());
-    } catch(error){
-      const status = document.getElementById('locationStatus');
-      if(status){
-        status.dataset.state = 'error';
-        status.textContent = 'Sua localização foi obtida, mas a base pública de coordenadas não respondeu agora. As rotas por nome + endereço continuam disponíveis. Sua localização fica apenas em memória no navegador.';
-      }
-      console.warn('[RAPS no Bolso] Proximidade das UPAs indisponível:',error?.message || error);
-    }
+    updateStatus(decorateAndMaybeSort());
   }
 
   function requestDeviceLocation(){
+    const request = ++positionRequest;
+    proximityActive = false;
+    deviceLocation = null;
+    locationError = '';
+    const select = document.getElementById('serviceType');
+    if(select) select.dispatchEvent(new Event('change',{bubbles:true}));
     if(!navigator.geolocation){
-      const status = document.getElementById('locationStatus');
-      if(status){
-        status.dataset.state = 'error';
-        status.textContent = 'Este navegador não oferece geolocalização. Você ainda pode abrir rotas por nome + endereço.';
-      }
+      locationError = 'Este navegador não oferece geolocalização. Nenhuma UPA foi classificada por distância; use as rotas por endereço.';
+      setStatus(locationError,'error');
       return;
     }
-
-    const status = document.getElementById('locationStatus');
-    if(status) status.textContent = 'Obtendo sua localização para calcular a proximidade das UPAs…';
-    navigator.geolocation.getCurrentPosition(async position => {
-      deviceLocation = {lat:position.coords.latitude,lng:position.coords.longitude};
+    const button = document.getElementById('useLocation');
+    if(button) button.textContent = 'Obtendo localização…';
+    setStatus('Obtendo sua localização para calcular a proximidade das UPAs…','');
+    navigator.geolocation.getCurrentPosition(position => {
+      if(request !== positionRequest || !document.getElementById('serviceResults')) return;
+      const {latitude:lat,longitude:lng,accuracy} = position.coords;
+      if(!isPlausibleGoianiaCoordinate(lat,lng)||!Number.isFinite(accuracy)||accuracy<0||accuracy>1000){
+        locationError = 'GPS fora da área de Goiânia ou impreciso. Nenhuma UPA foi classificada por distância; use as rotas por endereço.';
+        setStatus(locationError,'error');
+        if(button) button.textContent = 'Tentar localização novamente';
+        return;
+      }
+      deviceLocation = {lat,lng,accuracy};
       proximityActive = true;
-      const button = document.getElementById('useLocation');
       if(button) button.textContent = '✓ Proximidade ativada (Localização ativada)';
       ensureTransparencyNote();
-      await refresh();
+      refresh();
     }, error => {
+      if(request !== positionRequest) return;
       const messages = {
-        1:'Permissão de localização negada. Você pode continuar usando o diretório normalmente.',
+        1:'Permissão de localização negada.',
         2:'Não foi possível determinar sua localização agora.',
-        3:'A localização demorou demais para responder. Tente novamente.'
+        3:'A localização demorou demais para responder.'
       };
-      if(status){
-        status.dataset.state = 'error';
-        status.textContent = messages[error.code] || 'Não foi possível obter sua localização.';
-      }
-    }, {enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+      locationError = (messages[error.code] || 'Não foi possível obter sua localização.')+' Nenhuma UPA foi classificada por distância; use as rotas por endereço.';
+      setStatus(locationError,'error');
+      if(button) button.textContent = 'Tentar localização novamente';
+    }, {enableHighAccuracy:true,timeout:15000,maximumAge:0});
   }
 
   function scheduleRefresh(){
@@ -298,6 +194,7 @@
     observerTimer = setTimeout(() => {
       ensureTransparencyNote();
       if(proximityActive) refresh();
+      else if(locationError) setStatus(locationError,"error");
     },80);
   }
 
